@@ -1,0 +1,45 @@
+---
+description: Core architectural goal, shared business logic invariant, 6-layer standalone + Zivva integration architecture, and 4-phase roadmap for the Zivva Ecosystem E-commerce Platform.
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# Zivva Ecosystem E-commerce Platform — Standalone Store + Zivva Integration
+
+## 1. Core Goal & Ecosystem Context
+Build an **independent, full-featured E-commerce Platform** (similar in architecture to Tiqora for ticket booking) that serves human shoppers directly AND exposes a **secure, dedicated Zivva integration API layer** so the **Zivva AI Agent** can search products, compare prices/specs/availability, complete purchases, and track orders autonomously on behalf of users.
+
+---
+
+## 2. Six-Layer Platform Architecture
+1. **Customer Frontend** (React + TypeScript + Vite): Normal Amazon/Myntra-style shopping experience — search, category browsing, product images, specifications, availability, customer accounts, cart, checkout, and order tracking.
+2. **Admin Frontend** (React + TypeScript + Vite): Manage products, inventory, orders (both `web` and `zivva` channels), customers, Zivva API keys/policies, human approval queue, and audit logs.
+3. **Backend Core Business Logic** (FastAPI): Unified services for Product Catalog, Inventory reservation/deduction, Cart pricing, Payment verification (Stripe Test Mode), Checkout, and Order management.
+4. **Zivva Integration APIs** (`/api/v1/integrations/zivva/...`): Dedicated server-to-server integration endpoints allowing Zivva to discover products, manage carts, checkout, and retrieve orders.
+5. **Authentication**:
+   - Customer & Admin authentication for the website and admin portal.
+   - Dedicated server-to-server API key authentication for Zivva (hashed keys, scoped permissions, spending limits, category allowlists).
+6. **Database**: Products, Customers, Inventory, Carts, Payments, Orders, Idempotency Records, and Audit Logs.
+
+---
+
+## 3. Non-Negotiable Architectural & Security Rules
+- **Single Source of Truth (Shared Business Logic)**: Every operation available through Zivva MUST execute the **exact same backend business logic** (pricing, tax, shipping, inventory checks/reservations, Stripe payment verification, order creation) as the customer website so there is zero divergence between `web` and `zivva` channels.
+- **Backend Owns the Entire Purchasing Process**: Neither Zivva nor the frontend ever receives direct database access or Stripe secret/webhook keys.
+- **Zivva Guardrails**:
+  - Scoped API key permissions (`products:read`, `cart:read`, `cart:write`, `orders:read`, `orders:write`)
+  - Configurable per-order and daily spending limits
+  - Allowed purchase categories
+  - Mandatory `Idempotency-Key` protection on checkout
+  - Server-side Stripe Test Mode payment verification
+  - Optional human approval (`pending_approval`) for out-of-policy Zivva orders
+
+---
+
+## 4. Tech Stack
+- **Frontend**: React + TypeScript + Vite
+- **Backend**: Python + FastAPI
+- **Database**: SQLite (local dev) / Shared Tiqora Supabase PostgreSQL using dedicated schema `ecommerce` (`public` schema belongs exclusively to Tiqora and must never be modified) via SQLAlchemy + Alembic
+- **Payments**: Stripe Test Mode (backend-owned PaymentIntents & webhooks)
+- **Deployment**: Vercel (Frontend) + Render (FastAPI Backend & PostgreSQL)

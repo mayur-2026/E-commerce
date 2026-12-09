@@ -1,0 +1,9 @@
+[project]
+name = "zivva-ecommerce-backend"
+version = "0.1.0"
+description = "Agent-ready FastAPI e-commerce backend for testing Zivva autonomous shopping"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

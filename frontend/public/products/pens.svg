@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/></linearGradient></defs>
+  <rect width="400" height="260" rx="16" fill="url(#g)"/>
+  <circle cx="330" cy="55" r="70" fill="#f87171" fill-opacity="0.18"/>
+  <circle cx="65" cy="210" r="55" fill="#f87171" fill-opacity="0.14"/>
+  <rect x="32" y="34" width="54" height="8" rx="4" fill="#f87171"/>
+  <text x="32" y="135" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">PILOT G2 12-PACK</text>
+  <text x="32" y="168" font-family="Inter, Arial, sans-serif" font-size="15" fill="#cbd5e1">0.7mm Gel Ink</text>
+</svg>

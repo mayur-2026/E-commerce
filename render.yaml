@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: velora-ecommerce-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SCHEMA
+        value: ecommerce
+      - key: API_KEY_PEPPER
+        generateValue: true
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: ADMIN_SIGNUP_CODE
+        sync: false
+      - key: CUSTOMER_TOKEN_SECRET
+        generateValue: true
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PAYMENT_MODE
+        value: auto
+      - key: CORS_ORIGINS
+        sync: false
