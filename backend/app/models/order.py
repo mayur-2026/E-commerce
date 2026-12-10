@@ -47,6 +47,13 @@ class Order(TimestampMixin, Base):
     )
     shipping_address: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refund_status: Mapped[str] = mapped_column(
+        String(32),
+        index=True,
+        nullable=False,
+        default="none",
+    )
+    refund_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order",

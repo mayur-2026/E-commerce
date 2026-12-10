@@ -426,6 +426,51 @@ def get_agent_order_or_404(
     return order
 
 
+def request_order_refund(
+    db: Session,
+    order: Order,
+    *,
+    reason: str | None,
+    actor_type: str,
+    ip_address: str | None,
+) -> Order:
+    """Record a cancellation and refund request. The store admin issues the refund."""
+    if order.payment_status != "paid":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only paid orders can be submitted for a refund.",
+        )
+    if order.status in {"cancelled", "failed"} or order.refund_status == "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This order can no longer be submitted for a refund.",
+        )
+    if order.refund_status == "requested":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A refund request for this order is already waiting for the store.",
+        )
+
+    cleaned = reason.strip() if reason else ""
+    order.refund_status = "requested"
+    order.refund_reason = cleaned or "Customer requested a cancellation and refund."
+    record_audit_event(
+        db,
+        action="order.refund_requested",
+        actor_type=actor_type,
+        agent_key_id=order.agent_key_id,
+        customer_id=order.customer_id,
+        resource_type="order",
+        resource_id=order.id,
+        details={
+            "order_number": order.order_number,
+            "reason": order.refund_reason,
+        },
+        ip_address=ip_address,
+    )
+    return order
+
+
 def get_order_payment_status(
     order: Order,
     payment_gateway: PaymentGateway,

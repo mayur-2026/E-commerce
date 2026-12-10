@@ -561,7 +561,7 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
             </div>
             <p style={{ fontSize: 14, color: "var(--text-muted)" }}>
               Thank you for shopping with Velora. Your payment has been verified and your order is being prepared for dispatch.
-              You can cancel this order for a full refund until it ships.{" "}
+              You can request a refund from Your Orders. The store reviews it and issues the refund.{" "}
               <button type="button" className="link-btn" onClick={onOpenPolicy}>
                 Cancellation &amp; Refund Policy
               </button>
@@ -671,7 +671,7 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
 
       <footer className="footer">
         <div className="footer-inner">
-          <div>Cancel an unshipped order for a full refund, or return most items within 30 days.</div>
+          <div>Request a refund from Your Orders. The store reviews it and issues the refund.</div>
           <button type="button" className="link-btn" onClick={onOpenPolicy}>
             Cancellation &amp; Refund Policy
           </button>

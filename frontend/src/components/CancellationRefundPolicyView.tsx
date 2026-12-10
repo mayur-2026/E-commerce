@@ -4,8 +4,6 @@ interface CancellationRefundPolicyViewProps {
   onBackToStore: () => void;
 }
 
-const SUPPORT_EMAIL = "support@velora-shop.com";
-
 export function CancellationRefundPolicyView({ onBackToStore }: CancellationRefundPolicyViewProps) {
   return (
     <>
@@ -110,29 +108,24 @@ export function CancellationRefundPolicyView({ onBackToStore }: CancellationRefu
             </li>
           </ul>
 
-          <h2>4. How to request a cancellation or return</h2>
+          <h2>4. How a refund is issued</h2>
           <ol style={{ margin: "8px 0 0", paddingLeft: 18 }}>
-            <li>Sign in and open <strong>Your Orders</strong> to copy the order number.</li>
+            <li>Sign in and open <strong>Your Orders</strong>.</li>
             <li>
-              Email{" "}
-              <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> with the subject “Cancel order” or
-              “Return request”, and include the order number.
+              Choose <strong>Cancel &amp; request refund</strong> on a paid order. A short reason is optional.
             </li>
+            <li>The request shows up for the store. The order stays paid until the store issues the refund.</li>
             <li>
-              For a damaged, defective, or incorrect item, add a short description. Photos help us resolve
-              it faster.
+              When the store issues it, the order is cancelled, payment shows as refunded, and the amount
+              returns to the original payment method.
             </li>
           </ol>
-          <p>We reply within 2 business days with the next step and update the order once the cancellation or refund is complete.</p>
+          <p>You can follow the request in Your Orders. No email is required.</p>
 
           <div className="policy-note">
-            <p>
-              Questions about an order you already placed? Write to{" "}
-              <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and include your order number.
+            <p style={{ margin: 0 }}>
+              Open Your Orders and submit a refund request. The store admin reviews it and issues the refund.
             </p>
-            <a className="btn btn-primary btn-sm" href={`mailto:${SUPPORT_EMAIL}?subject=Order%20help`}>
-              Email Velora support
-            </a>
           </div>
         </article>
       </main>

@@ -160,6 +160,13 @@ export const api = {
       headers: { Authorization: `Bearer ${token}` },
     }),
 
+  customerRequestRefund: (token: string, orderId: string, reason?: string) =>
+    request<OrderPublic>("/storefront/orders/" + orderId + "/refund-request", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ reason: reason?.trim() || null }),
+    }),
+
   // Admin Portal Auth & Store Management
   adminSignup: (payload: {
     email: string;

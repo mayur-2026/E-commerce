@@ -65,6 +65,8 @@ class OrderPublic(ORMBaseModel):
     stripe_payment_intent_id: str | None
     shipping_address: dict
     notes: str | None
+    refund_status: str = "none"
+    refund_reason: str | None = None
     items: list[OrderItemPublic]
     created_at: datetime
     updated_at: datetime
@@ -87,6 +89,10 @@ class OrderPaymentStatusResponse(BaseModel):
     stripe_payment_intent_id: str | None
     total_cents: int
     currency: str
+
+
+class CustomerRefundRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=300)
 
 
 class ApprovalDecisionRequest(BaseModel):

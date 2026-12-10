@@ -59,6 +59,8 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
   const [authPassword, setAuthPassword] = useState("");
   const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [refundOrderId, setRefundOrderId] = useState<string | null>(null);
+  const [refundReason, setRefundReason] = useState("");
   const [busy, setBusy] = useState(false);
 
   const loadCatalog = async () => {
@@ -166,6 +168,24 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
       setNotice(`Signed in as ${res.customer.full_name}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRequestRefund = async (orderId: string) => {
+    if (!token) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await api.customerRequestRefund(token, orderId, refundReason);
+      setOrders((current) => current.map((order) => (order.id === updated.id ? updated : order)));
+      setRefundOrderId(null);
+      setRefundReason("");
+      setNotice(`Refund requested for ${updated.order_number}. The store will issue it.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not request a refund.");
     } finally {
       setBusy(false);
     }
@@ -1022,7 +1042,7 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
                   Proceed to Checkout ({formatCents(cart.pricing.total_cents)}) →
                 </button>
                 <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-muted)", textAlign: "center" }}>
-                  You can cancel an unshipped order for a full refund.{" "}
+                  Paid orders can be cancelled with a refund request. The store issues the refund.{" "}
                   <button
                     type="button"
                     className="link-btn"
@@ -1072,39 +1092,107 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
                 You haven&apos;t placed any orders yet.
               </p>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Order #</th>
-                      <th>Status</th>
-                      <th>Payment</th>
-                      <th>Items</th>
-                      <th>Total</th>
-                      <th>Ordered On</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.map((ord) => (
-                      <tr key={ord.id}>
-                        <td className="mono">{ord.order_number}</td>
-                        <td>
-                          <span className={`badge ${ord.status === "confirmed" ? "badge-green" : "badge-red"}`}>
-                            {ord.status}
-                          </span>
-                        </td>
-                        <td>{ord.payment_status}</td>
-                        <td>{ord.items.map((i) => `${i.quantity}x ${i.product_name}`).join(", ")}</td>
-                        <td>{formatCents(ord.total_cents, ord.currency)}</td>
-                        <td style={{ fontSize: 12 }}>{formatDateTime(ord.created_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="grid" style={{ gap: 10 }}>
+                {orders.map((ord) => {
+                  const canRequestRefund =
+                    ord.payment_status === "paid" &&
+                    ord.refund_status !== "requested" &&
+                    ord.refund_status !== "completed" &&
+                    ord.status !== "cancelled" &&
+                    ord.status !== "failed";
+                  return (
+                    <div
+                      key={ord.id}
+                      style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                        <div>
+                          <div className="mono" style={{ fontWeight: 700 }}>{ord.order_number}</div>
+                          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                            {formatDateTime(ord.created_at)}
+                          </div>
+                        </div>
+                        <strong>{formatCents(ord.total_cents, ord.currency)}</strong>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+                        <span className={`badge ${ord.status === "confirmed" ? "badge-green" : "badge-slate"}`}>
+                          {ord.status}
+                        </span>
+                        <span
+                          className={`badge ${
+                            ord.payment_status === "paid"
+                              ? "badge-green"
+                              : ord.payment_status === "refunded"
+                                ? "badge-amber"
+                                : "badge-slate"
+                          }`}
+                        >
+                          {ord.payment_status}
+                        </span>
+                        {ord.refund_status === "requested" && (
+                          <span className="badge badge-amber">Refund requested</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
+                        {ord.items.map((i) => `${i.quantity}x ${i.product_name}`).join(", ")}
+                      </div>
+                      {ord.refund_status === "requested" && (
+                        <p style={{ margin: "8px 0 0", fontSize: 13 }}>
+                          Waiting for the store to issue this refund
+                          {ord.refund_reason ? `: ${ord.refund_reason}` : "."}
+                        </p>
+                      )}
+                      {canRequestRefund && refundOrderId !== ord.id && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ marginTop: 10 }}
+                          disabled={busy}
+                          onClick={() => {
+                            setRefundOrderId(ord.id);
+                            setRefundReason("");
+                          }}
+                        >
+                          Cancel &amp; request refund
+                        </button>
+                      )}
+                      {canRequestRefund && refundOrderId === ord.id && (
+                        <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
+                          <textarea
+                            className="input"
+                            rows={2}
+                            maxLength={300}
+                            placeholder="Reason (optional)"
+                            value={refundReason}
+                            onChange={(e) => setRefundReason(e.target.value)}
+                          />
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={busy}
+                              onClick={() => void handleRequestRefund(ord.id)}
+                            >
+                              Submit request
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              disabled={busy}
+                              onClick={() => setRefundOrderId(null)}
+                            >
+                              Keep order
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
             <p style={{ margin: "14px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
-              Cancel before dispatch for a full refund, or return most items within 30 days of delivery.{" "}
+              Cancel a paid order here. The store sees the request and issues the refund.{" "}
               <button
                 type="button"
                 className="link-btn"

@@ -21,7 +21,7 @@ from app.schemas.customer import (
     CustomerRegister,
     CustomerUpdate,
 )
-from app.schemas.order import CheckoutRequest, OrderListResponse, OrderPublic
+from app.schemas.order import CheckoutRequest, CustomerRefundRequest, OrderListResponse, OrderPublic
 from app.schemas.product import CategorySummary, ProductListResponse, ProductPublic
 from app.services.cart import (
     add_item_to_cart,
@@ -40,6 +40,7 @@ from app.services.orders import (
     execute_checkout,
     get_agent_order_or_404,
     list_agent_orders,
+    request_order_refund,
 )
 from app.services.payments import PaymentGateway
 from app.services.policy import record_audit_event
@@ -426,4 +427,29 @@ def get_customer_order(
     db: Session = Depends(get_db),
 ) -> OrderPublic:
     order = get_agent_order_or_404(db, order_id, customer_id=customer.id)
+    return OrderPublic.model_validate(order)
+
+
+@router.post(
+    "/orders/{order_id}/refund-request",
+    response_model=OrderPublic,
+    summary="Customer cancels an order by requesting a refund for store admin to issue",
+)
+def request_customer_refund(
+    order_id: str,
+    request: Request,
+    payload: CustomerRefundRequest | None = None,
+    customer: Customer = Depends(authenticate_customer),
+    db: Session = Depends(get_db),
+) -> OrderPublic:
+    order = get_agent_order_or_404(db, order_id, customer_id=customer.id)
+    request_order_refund(
+        db,
+        order,
+        reason=payload.reason if payload else None,
+        actor_type="customer",
+        ip_address=get_client_ip(request),
+    )
+    db.commit()
+    db.refresh(order)
     return OrderPublic.model_validate(order)

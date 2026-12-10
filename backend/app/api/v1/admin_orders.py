@@ -184,6 +184,7 @@ def admin_refund_order(
 
     order.payment_status = "refunded"
     order.status = "cancelled"
+    order.refund_status = "completed"
     if payload and payload.reason:
         order.notes = f"{order.notes or ''} | Refunded: {payload.reason}".strip(" |")
 
@@ -199,6 +200,7 @@ def admin_refund_order(
             "order_number": order.order_number,
             "restock": restock,
             "reason": payload.reason if payload else None,
+            "refund_request_reason": order.refund_reason,
         },
         ip_address=get_client_ip(request),
     )

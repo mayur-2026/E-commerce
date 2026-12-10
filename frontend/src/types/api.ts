@@ -155,6 +155,8 @@ export interface OrderPublic {
   stripe_payment_intent_id: string | null;
   shipping_address: Record<string, string>;
   notes: string | null;
+  refund_status: string;
+  refund_reason: string | null;
   items: OrderItemPublic[];
   created_at: string;
   updated_at: string;

@@ -63,6 +63,7 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
   // Orders Filter
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
+  const [refundFilter, setRefundFilter] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,9 +308,13 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
       const updated = await api.adminRefundOrder(
         token,
         order.id,
-        "Refund issued from Velora Store Admin",
+        order.refund_reason || "Refund issued from Velora Store Admin",
       );
-      setNotice(`Refunded order ${updated.order_number} and restored inventory.`);
+      setNotice(
+        order.refund_status === "requested"
+          ? `Issued the refund for ${updated.order_number}.`
+          : `Refunded order ${updated.order_number} and restored inventory.`,
+      );
       await loadDashboard(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Refund failed.");
@@ -322,11 +327,20 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
     .filter((o) => o.payment_status === "paid")
     .reduce((sum, o) => sum + o.total_cents, 0);
 
-  const filteredOrders = orders.filter((o) => {
-    if (orderStatusFilter && o.status !== orderStatusFilter) return false;
-    if (paymentFilter && o.payment_status !== paymentFilter) return false;
-    return true;
-  });
+  const refundRequestCount = orders.filter((o) => o.refund_status === "requested").length;
+
+  const filteredOrders = orders
+    .filter((o) => {
+      if (orderStatusFilter && o.status !== orderStatusFilter) return false;
+      if (paymentFilter && o.payment_status !== paymentFilter) return false;
+      if (refundFilter === "requested" && o.refund_status !== "requested") return false;
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      const rank = (order: OrderPublic) => (order.refund_status === "requested" ? 0 : 1);
+      return rank(a) - rank(b);
+    });
 
   // -------------------------------------------------------------------------
   // Unauthenticated View: Admin Login & Signup Page
@@ -501,6 +515,9 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
               onClick={() => setActiveTab("orders")}
             >
               <CreditCard size={15} /> Orders &amp; Payments ({orders.length})
+              {refundRequestCount > 0 && (
+                <span className="badge badge-amber">{refundRequestCount} refund</span>
+              )}
             </button>
           </nav>
 
@@ -526,6 +543,16 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
       <main className="main-container">
         {error && <div className="alert alert-error">{error}</div>}
         {notice && <div className="alert alert-success">{notice}</div>}
+        {refundRequestCount > 0 && activeTab !== "orders" && (
+          <div className="alert alert-info" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <span>
+              {refundRequestCount} refund {refundRequestCount === 1 ? "request is" : "requests are"} waiting for you to issue.
+            </span>
+            <button type="button" className="btn btn-sm" onClick={() => setActiveTab("orders")}>
+              Review requests
+            </button>
+          </div>
+        )}
 
         {/* OVERVIEW TAB */}
         {activeTab === "overview" && (
@@ -948,6 +975,15 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <select
                   className="select"
+                  style={{ width: 180 }}
+                  value={refundFilter}
+                  onChange={(e) => setRefundFilter(e.target.value)}
+                >
+                  <option value="">All refund requests</option>
+                  <option value="requested">Waiting to issue ({refundRequestCount})</option>
+                </select>
+                <select
+                  className="select"
                   style={{ width: 170 }}
                   value={orderStatusFilter}
                   onChange={(e) => setOrderStatusFilter(e.target.value)}
@@ -996,8 +1032,18 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
                   </thead>
                   <tbody>
                     {filteredOrders.map((ord) => (
-                      <tr key={ord.id}>
-                        <td className="mono">{ord.order_number}</td>
+                      <tr
+                        key={ord.id}
+                        style={ord.refund_status === "requested" ? { background: "var(--warning-soft)" } : undefined}
+                      >
+                        <td className="mono">
+                          {ord.order_number}
+                          {ord.refund_status === "requested" && (
+                            <div style={{ marginTop: 6 }}>
+                              <span className="badge badge-amber">Refund requested</span>
+                            </div>
+                          )}
+                        </td>
                         <td style={{ fontSize: 12 }}>
                           {ord.items.map((i) => `${i.quantity}x ${i.product_sku}`).join(", ")}
                         </td>
@@ -1039,14 +1085,18 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
                         </td>
                         <td style={{ fontSize: 12 }}>{formatDateTime(ord.created_at)}</td>
                         <td>
+                          {ord.refund_status === "requested" && ord.refund_reason && (
+                            <div style={{ fontSize: 12, marginBottom: 6, maxWidth: 180 }}>{ord.refund_reason}</div>
+                          )}
                           {ord.payment_status === "paid" && (
                             <button
                               type="button"
-                              className="btn btn-sm"
+                              className={`btn btn-sm ${ord.refund_status === "requested" ? "btn-primary" : ""}`}
                               disabled={busy}
                               onClick={() => void handleRefundOrder(ord)}
                             >
-                              <RotateCcw size={13} /> Refund
+                              <RotateCcw size={13} />
+                              {ord.refund_status === "requested" ? "Issue refund" : "Refund"}
                             </button>
                           )}
                         </td>

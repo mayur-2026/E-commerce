@@ -307,6 +307,7 @@ def test_admin_signup_login_and_user_product_payment_management(
     assert refunded.status_code == 200
     assert refunded.json()["payment_status"] == "refunded"
     assert refunded.json()["status"] == "cancelled"
+    assert refunded.json()["refund_status"] == "completed"
 
     kb_after = client.get("/api/v1/storefront/products/ELEC-KB-001").json()
     assert kb_after["available_quantity"] == 25
@@ -315,3 +316,88 @@ def test_admin_signup_login_and_user_product_payment_management(
     assert pay_cfg.status_code == 200
     assert "stripe_publishable_key" in pay_cfg.json()
     assert "sk_test_" not in str(pay_cfg.json())
+
+
+def test_customer_refund_request_is_issued_by_admin(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    client.post("/api/v1/admin/products/seed", headers=ADMIN_HEADERS)
+    buyer = client.post(
+        "/api/v1/storefront/auth/register",
+        json={
+            "email": "refund-buyer@velora.com",
+            "full_name": "Refund Buyer",
+            "password": "BuyerPassword123",
+        },
+    )
+    buyer_headers = {"Authorization": f"Bearer {buyer.json()['access_token']}"}
+    other = client.post(
+        "/api/v1/storefront/auth/register",
+        json={
+            "email": "other-buyer@velora.com",
+            "full_name": "Other Buyer",
+            "password": "BuyerPassword123",
+        },
+    )
+    other_headers = {"Authorization": f"Bearer {other.json()['access_token']}"}
+
+    client.post(
+        "/api/v1/storefront/cart/items",
+        headers=buyer_headers,
+        json={"product_id": "ELEC-KB-001", "quantity": 1},
+    )
+    order = client.post(
+        "/api/v1/storefront/orders/checkout",
+        headers={**buyer_headers, "Idempotency-Key": "refund-req-1"},
+        json={"payment_method": "pm_card_visa", "shipping_address": SHIPPING_ADDRESS},
+    ).json()
+    assert order["payment_status"] == "paid"
+    assert order["refund_status"] == "none"
+
+    requested = client.post(
+        f"/api/v1/storefront/orders/{order['id']}/refund-request",
+        headers=buyer_headers,
+        json={"reason": "Ordered the wrong item"},
+    )
+    assert requested.status_code == 200
+    body = requested.json()
+    assert body["refund_status"] == "requested"
+    assert body["refund_reason"] == "Ordered the wrong item"
+    assert body["payment_status"] == "paid"
+    assert body["status"] == "confirmed"
+
+    duplicate = client.post(
+        f"/api/v1/storefront/orders/{order['id']}/refund-request",
+        headers=buyer_headers,
+        json={"reason": "Again"},
+    )
+    assert duplicate.status_code == 409
+
+    stranger = client.post(
+        f"/api/v1/storefront/orders/{order['id']}/refund-request",
+        headers=other_headers,
+        json={"reason": "Not my order"},
+    )
+    assert stranger.status_code == 404
+
+    listed = client.get("/api/v1/admin/orders?limit=100", headers=ADMIN_HEADERS)
+    assert listed.status_code == 200
+    match = next(item for item in listed.json()["items"] if item["id"] == order["id"])
+    assert match["refund_status"] == "requested"
+    assert match["refund_reason"] == "Ordered the wrong item"
+
+    issued = client.post(
+        f"/api/v1/admin/orders/{order['id']}/refund",
+        headers=ADMIN_HEADERS,
+        json={"reason": "Ordered the wrong item", "restock": True},
+    )
+    assert issued.status_code == 200
+    assert issued.json()["payment_status"] == "refunded"
+    assert issued.json()["status"] == "cancelled"
+    assert issued.json()["refund_status"] == "completed"
+
+    after = client.get("/api/v1/storefront/orders", headers=buyer_headers)
+    saved = next(item for item in after.json()["items"] if item["id"] == order["id"])
+    assert saved["refund_status"] == "completed"
+    assert saved["payment_status"] == "refunded"

@@ -12,6 +12,7 @@ from app.core.security import AgentScope
 from app.models.agent import AgentApiKey
 from app.schemas.order import (
     CheckoutRequest,
+    CustomerRefundRequest,
     OrderListResponse,
     OrderPaymentStatusResponse,
     OrderPublic,
@@ -26,6 +27,7 @@ from app.services.orders import (
     get_agent_order_or_404,
     get_order_payment_status,
     list_agent_orders,
+    request_order_refund,
 )
 from app.services.payments import PaymentGateway
 
@@ -136,3 +138,28 @@ def get_payment_status(
 ) -> OrderPaymentStatusResponse:
     order = get_agent_order_or_404(db, order_id, agent_key.id)
     return get_order_payment_status(order, payment_gateway)
+
+
+@router.post(
+    "/{order_id}/refund-request",
+    response_model=OrderPublic,
+    summary="Request cancellation and a refund for a paid order; the store admin issues the refund",
+)
+def request_agent_refund(
+    order_id: str,
+    request: Request,
+    payload: CustomerRefundRequest | None = None,
+    agent_key: AgentApiKey = Depends(require_agent_scopes(AgentScope.ORDERS_WRITE)),
+    db: Session = Depends(get_db),
+) -> OrderPublic:
+    order = get_agent_order_or_404(db, order_id, agent_key.id)
+    request_order_refund(
+        db,
+        order,
+        reason=payload.reason if payload else None,
+        actor_type="agent",
+        ip_address=get_client_ip(request),
+    )
+    db.commit()
+    db.refresh(order)
+    return OrderPublic.model_validate(order)
