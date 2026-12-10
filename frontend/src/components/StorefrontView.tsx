@@ -27,11 +27,12 @@ import { formatCents, formatDateTime } from "../utils/format";
 interface StorefrontViewProps {
   onOpenAdmin: () => void;
   onOpenCheckout: () => void;
+  onOpenPolicy: () => void;
 }
 
 const TOKEN_STORAGE_KEY = "velora_customer_token";
 
-export function StorefrontView({ onOpenAdmin, onOpenCheckout }: StorefrontViewProps) {
+export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: StorefrontViewProps) {
   const [products, setProducts] = useState<ProductPublic[]>([]);
   const [categories, setCategories] = useState<CategorySummary[]>([]);
   const [query, setQuery] = useState("");
@@ -657,10 +658,13 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout }: StorefrontViewPr
           <div>
             <strong>Velora Commerce</strong> · Secure payments, fast dispatch, easy returns.
           </div>
-          <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
               <ShieldCheck size={14} /> Buyer Protection
             </span>
+            <button type="button" className="link-btn" onClick={onOpenPolicy}>
+              Cancellation &amp; Refunds
+            </button>
             <button
               type="button"
               style={{
@@ -1017,6 +1021,19 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout }: StorefrontViewPr
                   <CreditCard size={16} />
                   Proceed to Checkout ({formatCents(cart.pricing.total_cents)}) →
                 </button>
+                <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-muted)", textAlign: "center" }}>
+                  You can cancel an unshipped order for a full refund.{" "}
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setShowCartDrawer(false);
+                      onOpenPolicy();
+                    }}
+                  >
+                    Cancellation &amp; Refund Policy
+                  </button>
+                </p>
               </>
             )}
           </div>
@@ -1086,6 +1103,19 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout }: StorefrontViewPr
                 </table>
               </div>
             )}
+            <p style={{ margin: "14px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
+              Cancel before dispatch for a full refund, or return most items within 30 days of delivery.{" "}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setShowOrdersModal(false);
+                  onOpenPolicy();
+                }}
+              >
+                Read the Cancellation &amp; Refund Policy
+              </button>
+            </p>
           </div>
         </div>
       )}

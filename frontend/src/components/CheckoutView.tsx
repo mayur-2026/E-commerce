@@ -16,6 +16,7 @@ import { formatCents } from "../utils/format";
 
 interface CheckoutViewProps {
   onBackToStore: () => void;
+  onOpenPolicy: () => void;
 }
 
 const TOKEN_STORAGE_KEY = "velora_customer_token";
@@ -26,6 +27,7 @@ interface SharedFormProps {
   cart: CartResponse;
   onOrderSuccess: (order: OrderPublic) => void;
   onBackToStore: () => void;
+  onOpenPolicy: () => void;
 }
 
 function CheckoutLayout({
@@ -49,6 +51,7 @@ function CheckoutLayout({
   error,
   onSubmit,
   onBackToStore,
+  onOpenPolicy,
 }: {
   customer: CustomerPublic;
   cart: CartResponse;
@@ -70,6 +73,7 @@ function CheckoutLayout({
   error: string | null;
   onSubmit: (e: React.FormEvent) => void;
   onBackToStore: () => void;
+  onOpenPolicy: () => void;
 }) {
   return (
     <form
@@ -237,6 +241,13 @@ function CheckoutLayout({
             ? "Processing Payment..."
             : `Pay ${formatCents(cart.pricing.total_cents, cart.pricing.currency)} & Place Order`}
         </button>
+        <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--text-muted)", textAlign: "center" }}>
+          By placing this order you agree to our{" "}
+          <button type="button" className="link-btn" onClick={onOpenPolicy}>
+            Cancellation &amp; Refund Policy
+          </button>
+          .
+        </p>
 
         <button
           type="button"
@@ -257,6 +268,7 @@ function StripeCheckoutForm({
   cart,
   onOrderSuccess,
   onBackToStore,
+  onOpenPolicy,
 }: SharedFormProps) {
   const stripe = useStripe();
   const elements = useElements();
@@ -337,6 +349,7 @@ function StripeCheckoutForm({
       error={error}
       onSubmit={(e) => void handleSubmit(e)}
       onBackToStore={onBackToStore}
+      onOpenPolicy={onOpenPolicy}
       paymentSection={
         <div>
           <div
@@ -377,6 +390,7 @@ function FallbackCheckoutForm({
   cart,
   onOrderSuccess,
   onBackToStore,
+  onOpenPolicy,
 }: SharedFormProps) {
   const [recipientName, setRecipientName] = useState(customer.full_name);
   const [line1, setLine1] = useState("221B Residency Road");
@@ -436,6 +450,7 @@ function FallbackCheckoutForm({
       error={error}
       onSubmit={(e) => void handleSubmit(e)}
       onBackToStore={onBackToStore}
+      onOpenPolicy={onOpenPolicy}
       paymentSection={
         <div>
           <label style={{ fontSize: 12, fontWeight: 600 }}>Select Test Payment Method</label>
@@ -454,7 +469,7 @@ function FallbackCheckoutForm({
   );
 }
 
-export function CheckoutView({ onBackToStore }: CheckoutViewProps) {
+export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps) {
   const [token, setToken] = useState<string>(() => localStorage.getItem(TOKEN_STORAGE_KEY) || "");
   const [customer, setCustomer] = useState<CustomerPublic | null>(null);
   const [cart, setCart] = useState<CartResponse | null>(null);
@@ -546,6 +561,10 @@ export function CheckoutView({ onBackToStore }: CheckoutViewProps) {
             </div>
             <p style={{ fontSize: 14, color: "var(--text-muted)" }}>
               Thank you for shopping with Velora. Your payment has been verified and your order is being prepared for dispatch.
+              You can cancel this order for a full refund until it ships.{" "}
+              <button type="button" className="link-btn" onClick={onOpenPolicy}>
+                Cancellation &amp; Refund Policy
+              </button>
             </p>
             <div
               style={{
@@ -635,6 +654,7 @@ export function CheckoutView({ onBackToStore }: CheckoutViewProps) {
               cart={cart}
               onOrderSuccess={setCompletedOrder}
               onBackToStore={onBackToStore}
+              onOpenPolicy={onOpenPolicy}
             />
           </Elements>
         ) : (
@@ -644,9 +664,19 @@ export function CheckoutView({ onBackToStore }: CheckoutViewProps) {
             cart={cart}
             onOrderSuccess={setCompletedOrder}
             onBackToStore={onBackToStore}
+            onOpenPolicy={onOpenPolicy}
           />
         )}
       </main>
+
+      <footer className="footer">
+        <div className="footer-inner">
+          <div>Cancel an unshipped order for a full refund, or return most items within 30 days.</div>
+          <button type="button" className="link-btn" onClick={onOpenPolicy}>
+            Cancellation &amp; Refund Policy
+          </button>
+        </div>
+      </footer>
     </>
   );
 }

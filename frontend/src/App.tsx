@@ -1,15 +1,24 @@
 import { useEffect, useState } from "react";
 import { AdminConsoleView } from "./components/AdminConsoleView";
+import { CancellationRefundPolicyView } from "./components/CancellationRefundPolicyView";
 import { CheckoutView } from "./components/CheckoutView";
 import { StorefrontView } from "./components/StorefrontView";
 
-type RouteView = "store" | "checkout" | "admin";
+type RouteView = "store" | "checkout" | "admin" | "policy";
 
 function getRouteFromPath(): RouteView {
   if (window.location.pathname.startsWith("/admin")) return "admin";
   if (window.location.pathname.startsWith("/checkout")) return "checkout";
+  if (window.location.pathname.startsWith("/cancellation-refund-policy")) return "policy";
   return "store";
 }
+
+const PAGE_TITLES: Record<RouteView, string> = {
+  store: "Velora — Electronics, Smartphones, Fashion & Essentials",
+  checkout: "Checkout — Velora",
+  admin: "Admin — Velora",
+  policy: "Cancellation & Refund Policy — Velora",
+};
 
 export function App() {
   const [route, setRoute] = useState<RouteView>(getRouteFromPath);
@@ -20,9 +29,19 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  useEffect(() => {
+    document.title = PAGE_TITLES[route];
+  }, [route]);
+
   const navigate = (target: RouteView) => {
     const nextPath =
-      target === "admin" ? "/admin" : target === "checkout" ? "/checkout" : "/";
+      target === "admin"
+        ? "/admin"
+        : target === "checkout"
+          ? "/checkout"
+          : target === "policy"
+            ? "/cancellation-refund-policy"
+            : "/";
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, "", nextPath);
     }
@@ -41,7 +60,18 @@ export function App() {
   if (route === "checkout") {
     return (
       <div className="app-shell">
-        <CheckoutView onBackToStore={() => navigate("store")} />
+        <CheckoutView
+          onBackToStore={() => navigate("store")}
+          onOpenPolicy={() => navigate("policy")}
+        />
+      </div>
+    );
+  }
+
+  if (route === "policy") {
+    return (
+      <div className="app-shell">
+        <CancellationRefundPolicyView onBackToStore={() => navigate("store")} />
       </div>
     );
   }
@@ -51,6 +81,7 @@ export function App() {
       <StorefrontView
         onOpenAdmin={() => navigate("admin")}
         onOpenCheckout={() => navigate("checkout")}
+        onOpenPolicy={() => navigate("policy")}
       />
     </div>
   );

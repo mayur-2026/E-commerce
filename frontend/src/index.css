@@ -350,3 +350,142 @@ th {
   color: var(--primary);
   border-color: #bfdbfe;
 }
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-btn:hover {
+  color: var(--primary-hover);
+}
+
+.footer .link-btn {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.footer .link-btn:hover {
+  color: var(--primary);
+}
+
+.policy-page {
+  max-width: 800px;
+  margin: 8px auto 24px;
+}
+
+.policy-kicker {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.policy-page h1 {
+  margin: 0 0 6px;
+  font-size: 32px;
+  letter-spacing: -0.03em;
+}
+
+.policy-updated {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.policy-lead {
+  margin: 0 0 20px;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.policy-highlights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.policy-highlight {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.policy-highlight strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.policy-highlight span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.policy-page h2 {
+  margin: 28px 0 8px;
+  font-size: 18px;
+}
+
+.policy-page p,
+.policy-page li {
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+.policy-page a {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.policy-page a.btn {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.policy-page ul,
+.policy-page ol {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.policy-page li + li {
+  margin-top: 6px;
+}
+
+.policy-note {
+  margin-top: 22px;
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 14px;
+}
+
+.policy-note p {
+  margin: 0 0 10px;
+}
+
+@media (max-width: 720px) {
+  .policy-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .policy-page h1 {
+    font-size: 26px;
+  }
+}
