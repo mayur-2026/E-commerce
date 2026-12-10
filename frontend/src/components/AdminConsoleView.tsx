@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  ArrowLeft,
   CreditCard,
   Database,
   LayoutDashboard,
@@ -24,15 +23,11 @@ import type {
 } from "../types/api";
 import { formatCents, formatDateTime } from "../utils/format";
 
-interface AdminConsoleViewProps {
-  onBackToStore: () => void;
-}
-
 type AdminTab = "overview" | "products" | "users" | "orders";
 
 const ADMIN_TOKEN_KEY = "velora_admin_token";
 
-export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
+export function AdminConsoleView() {
   const [token, setToken] = useState<string>(() => localStorage.getItem(ADMIN_TOKEN_KEY) || "");
   const [adminUser, setAdminUser] = useState<AdminUserPublic | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
@@ -359,9 +354,6 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
                 <div className="brand-sub">Store Management · Products · Users · Payments</div>
               </div>
             </div>
-            <button type="button" className="btn btn-sm" onClick={onBackToStore}>
-              <ArrowLeft size={15} /> Back to Storefront
-            </button>
           </div>
         </header>
 
@@ -529,9 +521,6 @@ export function AdminConsoleView({ onBackToStore }: AdminConsoleViewProps) {
               onClick={() => void loadDashboard(token)}
             >
               <RefreshCw size={14} /> Refresh
-            </button>
-            <button type="button" className="btn btn-sm" onClick={onBackToStore}>
-              <ArrowLeft size={14} /> Storefront
             </button>
             <button type="button" className="btn btn-sm" onClick={handleLogout} title="Sign Out">
               <LogOut size={14} />

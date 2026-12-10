@@ -52,7 +52,7 @@ export function App() {
   if (route === "admin") {
     return (
       <div className="app-shell">
-        <AdminConsoleView onBackToStore={() => navigate("store")} />
+        <AdminConsoleView />
       </div>
     );
   }

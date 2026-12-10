@@ -146,33 +146,6 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
     }
   };
 
-  const handleQuickGuestAccount = async () => {
-    setBusy(true);
-    setError(null);
-    const demoEmail = "aarav.sharma@velora-shop.com";
-    const demoPassword = "VeloraShopper123!";
-    try {
-      let res;
-      try {
-        res = await api.customerLogin({ email: demoEmail, password: demoPassword });
-      } catch {
-        res = await api.customerRegister({
-          email: demoEmail,
-          full_name: "Aarav Sharma",
-          password: demoPassword,
-        });
-      }
-      localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
-      setToken(res.access_token);
-      setShowAuthModal(false);
-      setNotice(`Signed in as ${res.customer.full_name}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleRequestRefund = async (orderId: string) => {
     if (!token) return;
     setBusy(true);
@@ -863,14 +836,6 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
               </div>
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 {authMode === "login" ? "Sign In" : "Create Account"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={busy}
-                onClick={() => void handleQuickGuestAccount()}
-              >
-                Continue with Demo Customer Account
               </button>
             </form>
 
