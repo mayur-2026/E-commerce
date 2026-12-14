@@ -5,7 +5,11 @@
       "destination": "/zivva-manifest.json"
     },
     {
-      "source": "/((?!\\.well-known/|zivva-manifest\\.json|assets/|products/|favicon\\.).*)",
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/((?!\\.well-known/|zivva-manifest\\.json|mcp$|api/|assets/|products/|favicon\\.).*)",
       "destination": "/index.html"
     }
   ],
@@ -13,8 +17,14 @@
     {
       "source": "/.well-known/zivva.json",
       "headers": [
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
-        { "key": "Cache-Control", "value": "no-store" }
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
       ]
     }
   ]
