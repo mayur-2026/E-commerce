@@ -1,14 +1,21 @@
 {
-  "routes": [
+  "rewrites": [
     {
-      "src": "/.well-known/zivva.json",
-      "dest": "/zivva-manifest.json",
-      "headers": {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store"
-      }
+      "source": "/.well-known/zivva.json",
+      "destination": "/zivva-manifest.json"
     },
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    {
+      "source": "/((?!\\.well-known/|zivva-manifest\\.json|assets/|products/|favicon\\.).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/.well-known/zivva.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
   ]
 }
