@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1.mcp import router as mcp_router
 from app.api.v1.router import api_router
@@ -39,6 +40,22 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "health": f"{settings.API_V1_PREFIX}/health",
         }
+
+    @app.get("/openapi.json", include_in_schema=False)
+    def root_openapi() -> JSONResponse:
+        return JSONResponse(content=app.openapi())
+
+    @app.get("/.well-known/zivva.json", include_in_schema=False)
+    def zivva_well_known() -> JSONResponse:
+        return JSONResponse(
+            content={
+                "site_id": "site_yiYj6y7cxDQIOpt_",
+                "verification": "zvc_D2viHEgOCwLPb1jSz8u50W62Q9ATOrPp",
+                "openapi": "https://e-commerce-6clj.onrender.com:443/openapi.json",
+                "mcp": "/mcp",
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     return app
 
