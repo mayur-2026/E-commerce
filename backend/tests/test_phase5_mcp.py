@@ -207,10 +207,9 @@ def test_well_known_zivva_and_root_openapi_on_backend(client: TestClient) -> Non
     wk = client.get("/.well-known/zivva.json")
     assert wk.status_code == 200
     data = wk.json()
-    assert data["site_id"] == "site_yiYj6y7cxDQIOpt_"
-    assert data["verification"] == "zvc_D2viHEgOCwLPb1jSz8u50W62Q9ATOrPp"
-    assert data["openapi"] == "https://e-commerce-6clj.onrender.com:443/openapi.json"
-    assert data["mcp"] == "/mcp"
+    assert data["site_id"] == "site_ykOe1u3RKC7g8o1C"
+    assert data["verification"] == "zvc_mjrzxIY1Sw5UqOpcSfsvCilGkYpqtY9_"
+    assert data["openapi"] == "/openapi.json"
 
     spec = client.get("/openapi.json")
     assert spec.status_code == 200
