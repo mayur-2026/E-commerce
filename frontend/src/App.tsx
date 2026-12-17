@@ -33,7 +33,7 @@ export function App() {
     document.title = PAGE_TITLES[route];
   }, [route]);
 
-  const navigate = (target: RouteView) => {
+  const navigate = (target: RouteView, search = "") => {
     const nextPath =
       target === "admin"
         ? "/admin"
@@ -42,8 +42,9 @@ export function App() {
           : target === "policy"
             ? "/cancellation-refund-policy"
             : "/";
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState({}, "", nextPath);
+    const nextUrl = `${nextPath}${search}`;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.pushState({}, "", nextUrl);
     }
     setRoute(target);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -80,7 +81,17 @@ export function App() {
     <div className="app-shell">
       <StorefrontView
         onOpenAdmin={() => navigate("admin")}
-        onOpenCheckout={() => navigate("checkout")}
+        onOpenCheckout={(productId, quantity = 1) => {
+          if (productId) {
+            const qs = new URLSearchParams({
+              product_id: productId,
+              quantity: String(quantity),
+            });
+            navigate("checkout", `?${qs.toString()}`);
+          } else {
+            navigate("checkout");
+          }
+        }}
         onOpenPolicy={() => navigate("policy")}
       />
     </div>

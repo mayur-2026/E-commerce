@@ -2,16 +2,21 @@ from datetime import datetime, timezone
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.agent import AgentApiKey
 from app.models.cart import Cart
 from app.models.customer import Customer
 from app.models.order import Order, OrderItem
-from app.models.product import Inventory
+from app.models.product import Inventory, Product
+from app.schemas.cart import CartPricingSummary
 from app.schemas.order import (
     CheckoutRequest,
+    GuestCheckoutRequest,
+    GuestQuoteItem,
+    GuestQuoteLineItem,
+    GuestQuoteResponse,
     OrderListResponse,
     OrderPaymentStatusResponse,
     OrderPublic,
@@ -240,10 +245,36 @@ def execute_checkout(
         )
 
     # Backend-owned Stripe Test Mode payment execution + verification
+    return _finalize_order_payment(
+        db,
+        order=order,
+        payment_gateway=payment_gateway,
+        payment_method=payload.payment_method,
+        channel=channel,
+        actor_type=actor_type,
+        agent_key_id=agent_key_id,
+        customer_id=customer_id,
+        ip_address=ip_address,
+    )
+
+
+def _finalize_order_payment(
+    db: Session,
+    *,
+    order: Order,
+    payment_gateway: PaymentGateway,
+    payment_method: str,
+    channel: str,
+    actor_type: str,
+    agent_key_id: str | None = None,
+    customer_id: str | None = None,
+    ip_address: str | None = None,
+) -> tuple[int, dict]:
+    """Run Stripe Test Mode payment, verify settlement, and commit or release inventory."""
     attempt = payment_gateway.create_and_confirm_payment(
         amount_cents=order.total_cents,
         currency=order.currency,
-        payment_method=payload.payment_method,
+        payment_method=payment_method,
         order_number=order.order_number,
         idempotency_key=f"checkout_{order.id}",
     )
@@ -337,6 +368,152 @@ def execute_checkout(
         ip_address=ip_address,
     )
     return status.HTTP_201_CREATED, OrderPublic.model_validate(loaded_order).model_dump(mode="json")
+
+
+def _resolve_guest_items(
+    db: Session,
+    items: list[GuestQuoteItem],
+) -> tuple[list[tuple[Product, int]], list[GuestQuoteLineItem], list[dict], CartPricingSummary]:
+    """Resolve products by ID or SKU, validate availability, and compute shared pricing."""
+    merged_quantities: dict[str, int] = {}
+    resolved_products: dict[str, Product] = {}
+
+    for entry in items:
+        ref = entry.product_id.strip()
+        product = (
+            db.execute(
+                select(Product)
+                .options(joinedload(Product.inventory))
+                .where(or_(Product.id == ref, Product.sku == ref))
+            )
+            .unique()
+            .scalar_one_or_none()
+        )
+        if not product or not product.is_active or not product.inventory:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Product '{entry.product_id}' was not found or is unavailable.",
+            )
+        resolved_products[product.id] = product
+        merged_quantities[product.id] = merged_quantities.get(product.id, 0) + entry.quantity
+
+    quote_lines: list[GuestQuoteLineItem] = []
+    line_snapshots: list[dict] = []
+    product_qty_pairs: list[tuple[Product, int]] = []
+    subtotal_cents = 0
+    item_count = 0
+    currency = "usd"
+
+    for product_id, qty in merged_quantities.items():
+        product = resolved_products[product_id]
+        inv = product.inventory
+        assert inv is not None
+        unit_price = product.price_cents
+        line_total = unit_price * qty
+        subtotal_cents += line_total
+        item_count += qty
+        currency = product.currency or "usd"
+        product_qty_pairs.append((product, qty))
+        quote_lines.append(
+            GuestQuoteLineItem(
+                product_id=product.id,
+                sku=product.sku,
+                product_name=product.name,
+                category=product.category,
+                image_url=product.image_url,
+                quantity=qty,
+                unit_price_cents=unit_price,
+                line_total_cents=line_total,
+                available_quantity=inv.available_quantity,
+                in_stock=product.is_active and inv.available_quantity >= qty,
+            )
+        )
+        line_snapshots.append(
+            {
+                "product_id": product.id,
+                "product_name": product.name,
+                "product_sku": product.sku,
+                "category": product.category,
+                "quantity": qty,
+                "unit_price_cents": unit_price,
+                "line_total_cents": line_total,
+            }
+        )
+
+    pricing = calculate_pricing(subtotal_cents, item_count, currency)
+    return product_qty_pairs, quote_lines, line_snapshots, pricing
+
+
+def build_guest_quote(db: Session, items: list[GuestQuoteItem]) -> GuestQuoteResponse:
+    """Compute a live server-side quote for direct guest checkout URLs."""
+    _, quote_lines, _, pricing = _resolve_guest_items(db, items)
+    return GuestQuoteResponse(items=quote_lines, pricing=pricing)
+
+
+def execute_guest_checkout(
+    db: Session,
+    *,
+    payload: GuestCheckoutRequest,
+    payment_gateway: PaymentGateway,
+    ip_address: str | None = None,
+) -> tuple[int, dict]:
+    """Guest checkout via shared backend pricing, inventory, and Stripe payment engine."""
+    product_qty_pairs, _, line_snapshots, pricing = _resolve_guest_items(db, payload.items)
+
+    for product, qty in product_qty_pairs:
+        inv = product.inventory
+        assert inv is not None
+        if inv.available_quantity < qty:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Insufficient inventory for '{product.name}' ({product.sku}): "
+                    f"requested {qty}, available {inv.available_quantity}."
+                ),
+            )
+        inv.reserved_quantity += qty
+    db.flush()
+
+    shipping_data = payload.shipping_address.model_dump()
+    if payload.phone and payload.phone.strip():
+        shipping_data["phone"] = payload.phone.strip()
+
+    order = Order(
+        order_number=_generate_order_number(),
+        channel="web",
+        customer_id=None,
+        guest_email=payload.email,
+        agent_key_id=None,
+        cart_id=None,
+        external_reference=payload.external_reference,
+        status="pending_payment",
+        payment_status="unpaid",
+        approval_status="not_required",
+        approval_reason=None,
+        subtotal_cents=pricing.subtotal_cents,
+        tax_cents=pricing.tax_cents,
+        shipping_cents=pricing.shipping_cents,
+        total_cents=pricing.total_cents,
+        currency=pricing.currency,
+        shipping_address=shipping_data,
+        notes=payload.notes,
+    )
+    db.add(order)
+    db.flush()
+
+    for snap in line_snapshots:
+        db.add(OrderItem(order_id=order.id, **snap))
+    db.flush()
+
+    return _finalize_order_payment(
+        db,
+        order=order,
+        payment_gateway=payment_gateway,
+        payment_method=payload.payment_method,
+        channel="web",
+        actor_type="guest",
+        ip_address=ip_address,
+    )
 
 
 def execute_autonomous_checkout(

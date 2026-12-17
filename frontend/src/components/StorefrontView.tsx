@@ -26,7 +26,7 @@ import { formatCents, formatDateTime } from "../utils/format";
 
 interface StorefrontViewProps {
   onOpenAdmin: () => void;
-  onOpenCheckout: () => void;
+  onOpenCheckout: (productId?: string, quantity?: number) => void;
   onOpenPolicy: () => void;
 }
 
@@ -179,6 +179,10 @@ export function StorefrontView({ onOpenAdmin, onOpenCheckout, onOpenPolicy }: St
     goToCheckout = false,
   ) => {
     if (!token) {
+      if (goToCheckout) {
+        onOpenCheckout(product.id, quantity);
+        return;
+      }
       setShowAuthModal(true);
       return;
     }

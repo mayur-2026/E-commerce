@@ -11,7 +11,13 @@ import {
   Truck,
 } from "lucide-react";
 import { ApiError, api } from "../api/client";
-import type { CartResponse, CustomerPublic, OrderPublic } from "../types/api";
+import type {
+  CartPricingSummary,
+  CustomerPublic,
+  GuestQuoteItem,
+  GuestQuoteResponse,
+  OrderPublic,
+} from "../types/api";
 import { formatCents } from "../utils/format";
 
 interface CheckoutViewProps {
@@ -21,18 +27,56 @@ interface CheckoutViewProps {
 
 const TOKEN_STORAGE_KEY = "velora_customer_token";
 
+interface SummaryLineItem {
+  id: string;
+  product_name: string;
+  quantity: number;
+  unit_price_cents: number;
+  line_total_cents: number;
+}
+
+interface CheckoutSummary {
+  key: string;
+  mode: "cart" | "guest";
+  cartId?: string;
+  guestItems?: GuestQuoteItem[];
+  items: SummaryLineItem[];
+  pricing: CartPricingSummary;
+}
+
 interface SharedFormProps {
   token: string;
-  customer: CustomerPublic;
-  cart: CartResponse;
+  customer: CustomerPublic | null;
+  summary: CheckoutSummary;
   onOrderSuccess: (order: OrderPublic) => void;
   onBackToStore: () => void;
   onOpenPolicy: () => void;
+  onUpdateGuestQuantity?: (nextQty: number) => void;
+}
+
+function parseGuestParamsFromSearch(search: string): GuestQuoteItem | null {
+  const params = new URLSearchParams(search);
+  const rawProduct = (
+    params.get("product_id") ||
+    params.get("sku") ||
+    params.get("item_id") ||
+    params.get("id") ||
+    ""
+  ).trim();
+  if (!rawProduct) return null;
+  const rawQty = Number.parseInt(params.get("quantity") || params.get("qty") || "1", 10);
+  const quantity = Number.isFinite(rawQty) && rawQty > 0 ? Math.min(rawQty, 50) : 1;
+  return { product_id: rawProduct, quantity };
 }
 
 function CheckoutLayout({
+  isGuest,
+  guestEmail,
+  setGuestEmail,
+  phone,
+  setPhone,
   customer,
-  cart,
+  summary,
   recipientName,
   setRecipientName,
   line1,
@@ -52,9 +96,15 @@ function CheckoutLayout({
   onSubmit,
   onBackToStore,
   onOpenPolicy,
+  onUpdateGuestQuantity,
 }: {
-  customer: CustomerPublic;
-  cart: CartResponse;
+  isGuest: boolean;
+  guestEmail: string;
+  setGuestEmail: (v: string) => void;
+  phone: string;
+  setPhone: (v: string) => void;
+  customer: CustomerPublic | null;
+  summary: CheckoutSummary;
   recipientName: string;
   setRecipientName: (v: string) => void;
   line1: string;
@@ -74,6 +124,7 @@ function CheckoutLayout({
   onSubmit: (e: React.FormEvent) => void;
   onBackToStore: () => void;
   onOpenPolicy: () => void;
+  onUpdateGuestQuantity?: (nextQty: number) => void;
 }) {
   return (
     <form
@@ -89,23 +140,71 @@ function CheckoutLayout({
         <div className="card">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
             <Truck size={18} color="#2563eb" />
-            <h2 style={{ margin: 0, fontSize: 18 }}>1. Delivery Address</h2>
+            <h2 style={{ margin: 0, fontSize: 18 }}>
+              {isGuest ? "1. Contact & Delivery Address" : "1. Delivery Address"}
+            </h2>
           </div>
 
           <div className="grid" style={{ gap: 12 }}>
+            {isGuest && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+                <div>
+                  <label htmlFor="guest-email" style={{ fontSize: 12, fontWeight: 600 }}>
+                    Email Address (for receipt)
+                  </label>
+                  <input
+                    id="guest-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    className="input"
+                    placeholder="you@example.com"
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="guest-phone" style={{ fontSize: 12, fontWeight: 600 }}>
+                    Phone Number (optional)
+                  </label>
+                  <input
+                    id="guest-phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    className="input"
+                    placeholder="+1 555 010 9988"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600 }}>Recipient Full Name</label>
+              <label htmlFor="recipient-name" style={{ fontSize: 12, fontWeight: 600 }}>
+                Recipient Full Name
+              </label>
               <input
+                id="recipient-name"
+                name="full_name"
+                autoComplete="name"
                 className="input"
-                placeholder={customer.full_name}
+                placeholder={customer?.full_name || "Full name"}
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
                 required
               />
             </div>
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600 }}>Street Address</label>
+              <label htmlFor="shipping-line1" style={{ fontSize: 12, fontWeight: 600 }}>
+                Street Address
+              </label>
               <input
+                id="shipping-line1"
+                name="street_address"
+                autoComplete="street-address"
                 className="input"
                 value={line1}
                 onChange={(e) => setLine1(e.target.value)}
@@ -114,8 +213,13 @@ function CheckoutLayout({
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 90px 110px 80px", gap: 10 }}>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>City</label>
+                <label htmlFor="shipping-city" style={{ fontSize: 12, fontWeight: 600 }}>
+                  City
+                </label>
                 <input
+                  id="shipping-city"
+                  name="city"
+                  autoComplete="address-level2"
                   className="input"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
@@ -123,8 +227,13 @@ function CheckoutLayout({
                 />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>State</label>
+                <label htmlFor="shipping-state" style={{ fontSize: 12, fontWeight: 600 }}>
+                  State
+                </label>
                 <input
+                  id="shipping-state"
+                  name="state"
+                  autoComplete="address-level1"
                   className="input"
                   value={stateCode}
                   onChange={(e) => setStateCode(e.target.value)}
@@ -132,8 +241,13 @@ function CheckoutLayout({
                 />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>PIN / ZIP</label>
+                <label htmlFor="shipping-postal" style={{ fontSize: 12, fontWeight: 600 }}>
+                  PIN / ZIP
+                </label>
                 <input
+                  id="shipping-postal"
+                  name="postal_code"
+                  autoComplete="postal-code"
                   className="input"
                   value={postalCode}
                   onChange={(e) => setPostalCode(e.target.value)}
@@ -141,8 +255,13 @@ function CheckoutLayout({
                 />
               </div>
               <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>Country</label>
+                <label htmlFor="shipping-country" style={{ fontSize: 12, fontWeight: 600 }}>
+                  Country
+                </label>
                 <input
+                  id="shipping-country"
+                  name="country"
+                  autoComplete="country"
                   className="input"
                   maxLength={2}
                   value={country}
@@ -172,7 +291,7 @@ function CheckoutLayout({
         <h2 style={{ margin: "0 0 14px", fontSize: 18 }}>Order Summary</h2>
 
         <div className="grid" style={{ gap: 10, marginBottom: 16 }}>
-          {cart.items.map((item) => (
+          {summary.items.map((item) => (
             <div
               key={item.id}
               style={{
@@ -182,34 +301,59 @@ function CheckoutLayout({
                 fontSize: 14,
                 paddingBottom: 10,
                 borderBottom: "1px solid var(--border)",
+                gap: 8,
               }}
             >
               <div>
                 <div style={{ fontWeight: 600 }}>{item.product_name}</div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  Qty: {item.quantity} × {formatCents(item.unit_price_cents)}
+                <div style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+                  <span>
+                    Qty: {item.quantity} × {formatCents(item.unit_price_cents, summary.pricing.currency)}
+                  </span>
+                  {isGuest && summary.items.length === 1 && onUpdateGuestQuantity && (
+                    <span style={{ display: "inline-flex", gap: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: "1px 7px", minWidth: 24 }}
+                        disabled={item.quantity <= 1 || busy}
+                        onClick={() => onUpdateGuestQuantity(Math.max(1, item.quantity - 1))}
+                      >
+                        -
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ padding: "1px 7px", minWidth: 24 }}
+                        disabled={busy}
+                        onClick={() => onUpdateGuestQuantity(item.quantity + 1)}
+                      >
+                        +
+                      </button>
+                    </span>
+                  )}
                 </div>
               </div>
-              <strong>{formatCents(item.line_total_cents)}</strong>
+              <strong>{formatCents(item.line_total_cents, summary.pricing.currency)}</strong>
             </div>
           ))}
         </div>
 
         <div style={{ display: "grid", gap: 8, fontSize: 14, marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <span>Subtotal ({cart.pricing.item_count} items)</span>
-            <span>{formatCents(cart.pricing.subtotal_cents)}</span>
+            <span>Subtotal ({summary.pricing.item_count} items)</span>
+            <span>{formatCents(summary.pricing.subtotal_cents, summary.pricing.currency)}</span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span>Estimated Tax (8%)</span>
-            <span>{formatCents(cart.pricing.tax_cents)}</span>
+            <span>{formatCents(summary.pricing.tax_cents, summary.pricing.currency)}</span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span>Delivery</span>
             <span>
-              {cart.pricing.shipping_cents === 0
+              {summary.pricing.shipping_cents === 0
                 ? "Free"
-                : formatCents(cart.pricing.shipping_cents)}
+                : formatCents(summary.pricing.shipping_cents, summary.pricing.currency)}
             </span>
           </div>
           <div
@@ -224,7 +368,7 @@ function CheckoutLayout({
             }}
           >
             <span>Total</span>
-            <span>{formatCents(cart.pricing.total_cents, cart.pricing.currency)}</span>
+            <span>{formatCents(summary.pricing.total_cents, summary.pricing.currency)}</span>
           </div>
         </div>
 
@@ -239,7 +383,7 @@ function CheckoutLayout({
           <ShieldCheck size={17} />
           {busy
             ? "Processing Payment..."
-            : `Pay ${formatCents(cart.pricing.total_cents, cart.pricing.currency)} & Place Order`}
+            : `Pay ${formatCents(summary.pricing.total_cents, summary.pricing.currency)} & Place Order`}
         </button>
         <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--text-muted)", textAlign: "center" }}>
           By placing this order you agree to our{" "}
@@ -262,24 +406,47 @@ function CheckoutLayout({
   );
 }
 
+function buildShippingPayload(
+  recipientName: string,
+  line1: string,
+  city: string,
+  stateCode: string,
+  postalCode: string,
+  country: string,
+  fallbackName: string,
+) {
+  return {
+    recipient_name: recipientName.trim() || fallbackName,
+    line1: line1.trim(),
+    city: city.trim(),
+    state: stateCode.trim(),
+    postal_code: postalCode.trim(),
+    country: country.trim().toUpperCase(),
+  };
+}
+
 function StripeCheckoutForm({
   token,
   customer,
-  cart,
+  summary,
   onOrderSuccess,
   onBackToStore,
   onOpenPolicy,
+  onUpdateGuestQuantity,
 }: SharedFormProps) {
   const stripe = useStripe();
   const elements = useElements();
+  const isGuest = summary.mode === "guest";
 
-  const [recipientName, setRecipientName] = useState(customer.full_name);
+  const [guestEmail, setGuestEmail] = useState(customer?.email || "");
+  const [phone, setPhone] = useState(customer?.phone || "");
+  const [recipientName, setRecipientName] = useState(customer?.full_name || "");
   const [line1, setLine1] = useState("221B Residency Road");
   const [city, setCity] = useState("Bengaluru");
   const [stateCode, setStateCode] = useState("KA");
   const [postalCode, setPostalCode] = useState("560001");
   const [country, setCountry] = useState("IN");
-  const [idempotencyKey] = useState(() => `web-${cart.id}-${Date.now()}`);
+  const [idempotencyKey] = useState(() => `web-${summary.key}-${Date.now()}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -295,31 +462,46 @@ function StripeCheckoutForm({
       if (!cardElement) {
         throw new Error("Card input is not ready.");
       }
+      const billingName = recipientName.trim() || customer?.full_name || guestEmail.trim() || "Guest Customer";
+      const billingEmail = (isGuest ? guestEmail : customer?.email || guestEmail).trim();
+
       const { error: pmError, paymentMethod } = await stripe.createPaymentMethod({
         type: "card",
         card: cardElement,
         billing_details: {
-          name: recipientName.trim() || customer.full_name,
-          email: customer.email,
+          name: billingName,
+          email: billingEmail || undefined,
         },
       });
       if (pmError || !paymentMethod) {
         throw new Error(pmError?.message || "Failed to validate card details.");
       }
 
-      const order = await api.customerCheckout(token, idempotencyKey, {
-        cart_id: cart.id,
-        payment_method: paymentMethod.id,
-        shipping_address: {
-          recipient_name: recipientName.trim() || customer.full_name,
-          line1: line1.trim(),
-          city: city.trim(),
-          state: stateCode.trim(),
-          postal_code: postalCode.trim(),
-          country: country.trim().toUpperCase(),
-        },
-        notes: "Velora storefront checkout",
-      });
+      const shipping = buildShippingPayload(
+        recipientName,
+        line1,
+        city,
+        stateCode,
+        postalCode,
+        country,
+        billingName,
+      );
+
+      const order = isGuest
+        ? await api.guestCheckout(idempotencyKey, {
+            items: summary.guestItems || [],
+            email: billingEmail,
+            phone: phone.trim() || undefined,
+            payment_method: paymentMethod.id,
+            shipping_address: shipping,
+            notes: "Velora guest checkout",
+          })
+        : await api.customerCheckout(token, idempotencyKey, {
+            cart_id: summary.cartId,
+            payment_method: paymentMethod.id,
+            shipping_address: shipping,
+            notes: "Velora storefront checkout",
+          });
       onOrderSuccess(order);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Payment failed.");
@@ -330,8 +512,13 @@ function StripeCheckoutForm({
 
   return (
     <CheckoutLayout
+      isGuest={isGuest}
+      guestEmail={guestEmail}
+      setGuestEmail={setGuestEmail}
+      phone={phone}
+      setPhone={setPhone}
       customer={customer}
-      cart={cart}
+      summary={summary}
       recipientName={recipientName}
       setRecipientName={setRecipientName}
       line1={line1}
@@ -350,6 +537,7 @@ function StripeCheckoutForm({
       onSubmit={(e) => void handleSubmit(e)}
       onBackToStore={onBackToStore}
       onOpenPolicy={onOpenPolicy}
+      onUpdateGuestQuantity={onUpdateGuestQuantity}
       paymentSection={
         <div>
           <div
@@ -387,19 +575,24 @@ function StripeCheckoutForm({
 function FallbackCheckoutForm({
   token,
   customer,
-  cart,
+  summary,
   onOrderSuccess,
   onBackToStore,
   onOpenPolicy,
+  onUpdateGuestQuantity,
 }: SharedFormProps) {
-  const [recipientName, setRecipientName] = useState(customer.full_name);
+  const isGuest = summary.mode === "guest";
+
+  const [guestEmail, setGuestEmail] = useState(customer?.email || "");
+  const [phone, setPhone] = useState(customer?.phone || "");
+  const [recipientName, setRecipientName] = useState(customer?.full_name || "");
   const [line1, setLine1] = useState("221B Residency Road");
   const [city, setCity] = useState("Bengaluru");
   const [stateCode, setStateCode] = useState("KA");
   const [postalCode, setPostalCode] = useState("560001");
   const [country, setCountry] = useState("IN");
   const [paymentMethod, setPaymentMethod] = useState("pm_card_visa");
-  const [idempotencyKey] = useState(() => `web-${cart.id}-${Date.now()}`);
+  const [idempotencyKey] = useState(() => `web-${summary.key}-${Date.now()}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -408,19 +601,32 @@ function FallbackCheckoutForm({
     setBusy(true);
     setError(null);
     try {
-      const order = await api.customerCheckout(token, idempotencyKey, {
-        cart_id: cart.id,
-        payment_method: paymentMethod,
-        shipping_address: {
-          recipient_name: recipientName.trim() || customer.full_name,
-          line1: line1.trim(),
-          city: city.trim(),
-          state: stateCode.trim(),
-          postal_code: postalCode.trim(),
-          country: country.trim().toUpperCase(),
-        },
-        notes: "Velora storefront checkout",
-      });
+      const billingName = recipientName.trim() || customer?.full_name || guestEmail.trim() || "Guest Customer";
+      const billingEmail = (isGuest ? guestEmail : customer?.email || guestEmail).trim();
+      const shipping = buildShippingPayload(
+        recipientName,
+        line1,
+        city,
+        stateCode,
+        postalCode,
+        country,
+        billingName,
+      );
+      const order = isGuest
+        ? await api.guestCheckout(idempotencyKey, {
+            items: summary.guestItems || [],
+            email: billingEmail,
+            phone: phone.trim() || undefined,
+            payment_method: paymentMethod,
+            shipping_address: shipping,
+            notes: "Velora guest checkout",
+          })
+        : await api.customerCheckout(token, idempotencyKey, {
+            cart_id: summary.cartId,
+            payment_method: paymentMethod,
+            shipping_address: shipping,
+            notes: "Velora storefront checkout",
+          });
       onOrderSuccess(order);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Payment failed.");
@@ -431,8 +637,13 @@ function FallbackCheckoutForm({
 
   return (
     <CheckoutLayout
+      isGuest={isGuest}
+      guestEmail={guestEmail}
+      setGuestEmail={setGuestEmail}
+      phone={phone}
+      setPhone={setPhone}
       customer={customer}
-      cart={cart}
+      summary={summary}
       recipientName={recipientName}
       setRecipientName={setRecipientName}
       line1={line1}
@@ -451,6 +662,7 @@ function FallbackCheckoutForm({
       onSubmit={(e) => void handleSubmit(e)}
       onBackToStore={onBackToStore}
       onOpenPolicy={onOpenPolicy}
+      onUpdateGuestQuantity={onUpdateGuestQuantity}
       paymentSection={
         <div>
           <label style={{ fontSize: 12, fontWeight: 600 }}>Select Test Payment Method</label>
@@ -472,7 +684,10 @@ function FallbackCheckoutForm({
 export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps) {
   const [token, setToken] = useState<string>(() => localStorage.getItem(TOKEN_STORAGE_KEY) || "");
   const [customer, setCustomer] = useState<CustomerPublic | null>(null);
-  const [cart, setCart] = useState<CartResponse | null>(null);
+  const [summary, setSummary] = useState<CheckoutSummary | null>(null);
+  const [guestParam, setGuestParam] = useState<GuestQuoteItem | null>(() =>
+    parseGuestParamsFromSearch(window.location.search),
+  );
   const [publishableKey, setPublishableKey] = useState("");
   const [completedOrder, setCompletedOrder] = useState<OrderPublic | null>(null);
   const [loading, setLoading] = useState(true);
@@ -496,12 +711,47 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
         setPublishableKey(cfg.stripe_publishable_key || "");
 
         if (token) {
-          const [me, activeCart] = await Promise.all([
-            api.customerMe(token),
-            api.customerGetCart(token),
-          ]);
-          setCustomer(me);
-          setCart(activeCart);
+          try {
+            const me = await api.customerMe(token);
+            setCustomer(me);
+            if (!guestParam) {
+              const activeCart = await api.customerGetCart(token);
+              setSummary({
+                key: activeCart.id,
+                mode: "cart",
+                cartId: activeCart.id,
+                items: activeCart.items.map((item) => ({
+                  id: item.id,
+                  product_name: item.product_name,
+                  quantity: item.quantity,
+                  unit_price_cents: item.unit_price_cents,
+                  line_total_cents: item.line_total_cents,
+                })),
+                pricing: activeCart.pricing,
+              });
+            }
+          } catch {
+            localStorage.removeItem(TOKEN_STORAGE_KEY);
+            setToken("");
+            setCustomer(null);
+          }
+        }
+
+        if (guestParam) {
+          const quote: GuestQuoteResponse = await api.guestQuote([guestParam]);
+          setSummary({
+            key: `guest-${guestParam.product_id}-${guestParam.quantity}`,
+            mode: "guest",
+            guestItems: [guestParam],
+            items: quote.items.map((item) => ({
+              id: item.product_id,
+              product_name: item.product_name,
+              quantity: item.quantity,
+              unit_price_cents: item.unit_price_cents,
+              line_total_cents: item.line_total_cents,
+            })),
+            pricing: quote.pricing,
+          });
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to initialize checkout.");
@@ -509,7 +759,16 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
         setLoading(false);
       }
     })();
-  }, [token]);
+  }, [token, guestParam]);
+
+  const handleUpdateGuestQuantity = (nextQty: number) => {
+    if (!guestParam) return;
+    const clamped = Math.max(1, Math.min(nextQty, 50));
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("quantity", String(clamped));
+    window.history.replaceState({}, "", `${nextUrl.pathname}${nextUrl.search}`);
+    setGuestParam({ product_id: guestParam.product_id, quantity: clamped });
+  };
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -560,8 +819,14 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
               </div>
             </div>
             <p style={{ fontSize: 14, color: "var(--text-muted)" }}>
-              Thank you for shopping with Velora. Your payment has been verified and your order is being prepared for dispatch.
-              You can request a refund from Your Orders. The store reviews it and issues the refund.{" "}
+              Thank you for shopping with Velora. Your payment has been verified and your order is being prepared for dispatch.{" "}
+              {completedOrder.guest_email ? (
+                <span>
+                  Confirmation sent to <span className="mono">{completedOrder.guest_email}</span>.{" "}
+                </span>
+              ) : (
+                <span>You can request a refund from Your Orders. The store reviews it and issues the refund. </span>
+              )}
               <button type="button" className="link-btn" onClick={onOpenPolicy}>
                 Cancellation &amp; Refund Policy
               </button>
@@ -599,11 +864,11 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
               Continue Shopping
             </button>
           </div>
-        ) : !customer || !cart ? (
+        ) : !summary && !customer ? (
           <div className="card" style={{ maxWidth: 440, margin: "32px auto", padding: 24 }}>
             <h2 style={{ margin: "0 0 8px" }}>Sign In to Checkout</h2>
             <p style={{ margin: "0 0 16px", fontSize: 14, color: "var(--text-muted)" }}>
-              Sign in to your Velora account to complete your purchase.
+              Sign in to checkout your saved bag, or click Buy Now on any product for instant guest checkout.
             </p>
             {error && <div className="alert alert-error">{error}</div>}
             <form className="grid" style={{ gap: 12 }} onSubmit={(e) => void handleSignIn(e)}>
@@ -636,11 +901,13 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
               Return to Storefront
             </button>
           </div>
-        ) : cart.items.length === 0 ? (
+        ) : !summary || summary.items.length === 0 ? (
           <div className="card" style={{ maxWidth: 520, margin: "32px auto", textAlign: "center", padding: 28 }}>
-            <h2 style={{ margin: "0 0 8px" }}>Your Shopping Bag is Empty</h2>
+            <h2 style={{ margin: "0 0 8px" }}>
+              {error ? "Unable to Load Product" : "Your Shopping Bag is Empty"}
+            </h2>
             <p style={{ margin: "0 0 18px", color: "var(--text-muted)" }}>
-              Add products from the storefront before checking out.
+              {error || "Add products from the storefront before checking out."}
             </p>
             <button type="button" className="btn btn-primary" onClick={onBackToStore}>
               Browse Products
@@ -651,20 +918,22 @@ export function CheckoutView({ onBackToStore, onOpenPolicy }: CheckoutViewProps)
             <StripeCheckoutForm
               token={token}
               customer={customer}
-              cart={cart}
+              summary={summary}
               onOrderSuccess={setCompletedOrder}
               onBackToStore={onBackToStore}
               onOpenPolicy={onOpenPolicy}
+              onUpdateGuestQuantity={guestParam ? handleUpdateGuestQuantity : undefined}
             />
           </Elements>
         ) : (
           <FallbackCheckoutForm
             token={token}
             customer={customer}
-            cart={cart}
+            summary={summary}
             onOrderSuccess={setCompletedOrder}
             onBackToStore={onBackToStore}
             onOpenPolicy={onOpenPolicy}
+            onUpdateGuestQuantity={guestParam ? handleUpdateGuestQuantity : undefined}
           />
         )}
       </main>

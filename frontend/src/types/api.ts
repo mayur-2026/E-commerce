@@ -135,11 +135,35 @@ export interface OrderItemPublic {
   line_total_cents: number;
 }
 
+export interface GuestQuoteItem {
+  product_id: string;
+  quantity: number;
+}
+
+export interface GuestQuoteLineItem {
+  product_id: string;
+  sku: string;
+  product_name: string;
+  category: string;
+  image_url: string | null;
+  quantity: number;
+  unit_price_cents: number;
+  line_total_cents: number;
+  available_quantity: number;
+  in_stock: boolean;
+}
+
+export interface GuestQuoteResponse {
+  items: GuestQuoteLineItem[];
+  pricing: CartPricingSummary;
+}
+
 export interface OrderPublic {
   id: string;
   order_number: string;
   channel: string;
   customer_id: string | null;
+  guest_email?: string | null;
   agent_key_id: string | null;
   cart_id: string | null;
   external_reference: string | null;

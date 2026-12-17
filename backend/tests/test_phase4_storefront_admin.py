@@ -401,3 +401,82 @@ def test_customer_refund_request_is_issued_by_admin(
     saved = next(item for item in after.json()["items"] if item["id"] == order["id"])
     assert saved["refund_status"] == "completed"
     assert saved["payment_status"] == "refunded"
+
+
+def test_guest_checkout_url_quote_order_idempotency_and_decline_rollback(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    client.post("/api/v1/admin/products/seed", headers=ADMIN_HEADERS)
+
+    prod = client.get("/api/v1/storefront/products/PHONE-SAM-M35").json()
+    initial_available = prod["available_quantity"]
+
+    # 1. Guest quote accepts product UUID or SKU without auth
+    quote_resp = client.post(
+        "/api/v1/storefront/guest-quote",
+        json={"items": [{"product_id": prod["id"], "quantity": 2}]},
+    )
+    assert quote_resp.status_code == 200
+    quote = quote_resp.json()
+    assert len(quote["items"]) == 1
+    assert quote["items"][0]["sku"] == "PHONE-SAM-M35"
+    assert quote["pricing"]["subtotal_cents"] == prod["price_cents"] * 2
+    expected_total = quote["pricing"]["total_cents"]
+
+    # 2. Declined guest checkout releases reserved stock cleanly
+    declined = client.post(
+        "/api/v1/storefront/orders/guest-checkout",
+        headers={"Idempotency-Key": "guest-decline-1"},
+        json={
+            "items": [{"product_id": prod["id"], "quantity": 2}],
+            "email": "guest.declined@example.com",
+            "payment_method": "pm_card_chargeDeclined",
+            "shipping_address": SHIPPING_ADDRESS,
+        },
+    )
+    assert declined.status_code == 402
+    after_decline = client.get(f"/api/v1/storefront/products/{prod['id']}").json()
+    assert after_decline["available_quantity"] == initial_available
+    assert after_decline["reserved_quantity"] == 0
+
+    # 3. Successful guest checkout deducts inventory and replays idempotently
+    payload = {
+        "items": [{"product_id": prod["id"], "quantity": 2}],
+        "email": "Guest.Buyer@Example.com",
+        "phone": "+1 555 010 9988",
+        "payment_method": "pm_card_visa",
+        "shipping_address": SHIPPING_ADDRESS,
+    }
+    created = client.post(
+        "/api/v1/storefront/orders/guest-checkout",
+        headers={"Idempotency-Key": "guest-ok-1"},
+        json=payload,
+    )
+    assert created.status_code == 201
+    order = created.json()
+    assert order["channel"] == "web"
+    assert order["customer_id"] is None
+    assert order["guest_email"] == "guest.buyer@example.com"
+    assert order["status"] == "confirmed"
+    assert order["payment_status"] == "paid"
+    assert order["total_cents"] == expected_total
+    assert order["shipping_address"]["phone"] == "+1 555 010 9988"
+
+    replay = client.post(
+        "/api/v1/storefront/orders/guest-checkout",
+        headers={"Idempotency-Key": "guest-ok-1"},
+        json=payload,
+    )
+    assert replay.status_code == 201
+    assert replay.json()["id"] == order["id"]
+
+    after_purchase = client.get(f"/api/v1/storefront/products/{prod['id']}").json()
+    assert after_purchase["available_quantity"] == initial_available - 2
+    assert after_purchase["reserved_quantity"] == 0
+
+    # 4. Guest order is visible in Store Admin
+    admin_orders = client.get("/api/v1/admin/orders?limit=50", headers=ADMIN_HEADERS)
+    assert admin_orders.status_code == 200
+    assert any(o["id"] == order["id"] and o["guest_email"] == "guest.buyer@example.com" for o in admin_orders.json()["items"])
+

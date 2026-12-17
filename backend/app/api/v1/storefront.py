@@ -21,7 +21,15 @@ from app.schemas.customer import (
     CustomerRegister,
     CustomerUpdate,
 )
-from app.schemas.order import CheckoutRequest, CustomerRefundRequest, OrderListResponse, OrderPublic
+from app.schemas.order import (
+    CheckoutRequest,
+    CustomerRefundRequest,
+    GuestCheckoutRequest,
+    GuestQuoteRequest,
+    GuestQuoteResponse,
+    OrderListResponse,
+    OrderPublic,
+)
 from app.schemas.product import CategorySummary, ProductListResponse, ProductPublic
 from app.services.cart import (
     add_item_to_cart,
@@ -37,7 +45,9 @@ from app.services.idempotency import (
     save_idempotent_response,
 )
 from app.services.orders import (
+    build_guest_quote,
     execute_checkout,
+    execute_guest_checkout,
     get_agent_order_or_404,
     list_agent_orders,
     request_order_refund,
@@ -386,6 +396,70 @@ def customer_checkout(
         save_idempotent_response(
             db,
             customer_id=customer.id,
+            endpoint=endpoint,
+            idempotency_key=clean_idem,
+            request_hash=req_hash,
+            response_status_code=status_code,
+            response_body=body,
+        )
+
+    db.commit()
+    return JSONResponse(status_code=status_code, content=body)
+
+
+@router.post(
+    "/guest-quote",
+    response_model=GuestQuoteResponse,
+    summary="Compute server-side pricing and stock availability for guest checkout URLs",
+)
+def guest_quote(
+    payload: GuestQuoteRequest,
+    db: Session = Depends(get_db),
+) -> GuestQuoteResponse:
+    return build_guest_quote(db, payload.items)
+
+
+@router.post(
+    "/orders/guest-checkout",
+    response_model=OrderPublic,
+    status_code=status.HTTP_201_CREATED,
+    summary="Complete guest checkout directly without customer sign-in",
+)
+def guest_checkout(
+    payload: GuestCheckoutRequest,
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    payment_gateway: PaymentGateway = Depends(get_payment_gateway),
+) -> JSONResponse:
+    endpoint = "POST /storefront/orders/guest-checkout"
+    clean_idem = idempotency_key.strip() if idempotency_key else None
+    req_hash = compute_request_hash(payload.model_dump())
+    guest_actor_key = f"guest:{compute_request_hash(payload.email)[:32]}"
+
+    if clean_idem:
+        replay = get_idempotent_replay(
+            db,
+            actor_key=guest_actor_key,
+            endpoint=endpoint,
+            idempotency_key=clean_idem,
+            request_hash=req_hash,
+        )
+        if replay is not None:
+            code, body = replay
+            return JSONResponse(status_code=code, content=body)
+
+    status_code, body = execute_guest_checkout(
+        db,
+        payload=payload,
+        payment_gateway=payment_gateway,
+        ip_address=get_client_ip(request),
+    )
+
+    if clean_idem:
+        save_idempotent_response(
+            db,
+            actor_key=guest_actor_key,
             endpoint=endpoint,
             idempotency_key=clean_idem,
             request_hash=req_hash,

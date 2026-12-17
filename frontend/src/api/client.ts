@@ -6,6 +6,8 @@ import type {
   CategorySummary,
   CustomerAuthResponse,
   CustomerPublic,
+  GuestQuoteItem,
+  GuestQuoteResponse,
   OrderListResponse,
   OrderPublic,
   ProductListResponse,
@@ -150,6 +152,39 @@ export const api = {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    }),
+
+  guestQuote: (items: GuestQuoteItem[]) =>
+    request<GuestQuoteResponse>("/storefront/guest-quote", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
+
+  guestCheckout: (
+    idempotencyKey: string,
+    payload: {
+      items: GuestQuoteItem[];
+      email: string;
+      phone?: string;
+      payment_method: string;
+      shipping_address: {
+        recipient_name: string;
+        line1: string;
+        city: string;
+        state: string;
+        postal_code: string;
+        country: string;
+      };
+      external_reference?: string;
+      notes?: string;
+    },
+  ) =>
+    request<OrderPublic>("/storefront/orders/guest-checkout", {
+      method: "POST",
+      headers: {
         "Idempotency-Key": idempotencyKey,
       },
       body: JSON.stringify(payload),

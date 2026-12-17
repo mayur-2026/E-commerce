@@ -16,6 +16,11 @@ class Order(TimestampMixin, Base):
         index=True,
         nullable=True,
     )
+    guest_email: Mapped[str | None] = mapped_column(
+        String(255),
+        index=True,
+        nullable=True,
+    )
     agent_key_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("agent_api_keys.id", ondelete="RESTRICT"),
@@ -62,7 +67,7 @@ class Order(TimestampMixin, Base):
 
     __table_args__ = (
         CheckConstraint(
-            "(customer_id IS NOT NULL) OR (agent_key_id IS NOT NULL)",
+            "(customer_id IS NOT NULL) OR (agent_key_id IS NOT NULL) OR (guest_email IS NOT NULL)",
             name="ck_orders_owner_present",
         ),
         CheckConstraint("subtotal_cents >= 0", name="ck_orders_subtotal_non_negative"),
