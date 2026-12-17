@@ -50,7 +50,7 @@ def create_app() -> FastAPI:
         return JSONResponse(
             content={
                 "site_id": "site_Smwg6YAHVvVxkTWC",
-                "verification": "zvc_4vHLEWnbkk4atw61lofLtpcr1oSSSoYR",
+                "verification": "zvc_vr_bVz087txIzkKaV-mbOs9O7gJntlfA",
                 "openapi": "https://e-commerce-6clj.onrender.com:443/openapi.json",
             },
             headers={"Cache-Control": "no-store"},
