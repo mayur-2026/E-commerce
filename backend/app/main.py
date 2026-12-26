@@ -49,9 +49,9 @@ def create_app() -> FastAPI:
     def zivva_well_known() -> JSONResponse:
         return JSONResponse(
             content={
-                  "site_id": "site_0wCxzmwjjDFf-HAv",
-                "verification": "zvc_Cogma1k6N7k4wZJF4iXHyDtNyZEseXfw",
-               "openapi": "https://e-commerce-6clj.onrender.com:443/openapi.json"
+                "site_id": "site_Vpp_MdAE-6cQGb5n",
+                "verification": "zvc_HAtqGriwvcJqFUE04y1PKP_Wyh-Nq3ZI",
+                "openapi": "https://e-commerce-6clj.onrender.com:443/openapi.json",
             },
             headers={"Cache-Control": "no-store"},
         )
